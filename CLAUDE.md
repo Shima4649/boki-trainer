@@ -233,6 +233,7 @@ viewport は `width=device-width, initial-scale=1, viewport-fit=cover` にする
 
 ### 注意
 - アプリとしての追加とオフライン対応は `https://`（GitHub Pages）でのみ動く。パソコンでファイルを直接開いた `file://` では動かない（ふつうの表示や採点は動く）。
+- manifest.json に `id` は書かない（`"./"` と書くとドメイン全体を指し、同じアカウントの別アプリと区別できなくなる。省略すれば `start_url` が使われる）。公開後に `start_url` を変えると別のアプリとして扱われる。
 - アイコンやアプリ名を変えるときは manifest.json と assets/icons/ を差し替える。アイコンは中央80%に収めた「maskable」版も用意すること（Android の丸いアイコン用）。
 
 ## 確認方法

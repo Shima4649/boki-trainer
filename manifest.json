@@ -1,10 +1,13 @@
 {
   "name": "簿記トレーナー",
   "short_name": "簿記トレーナー",
+  "description": "日商簿記の問題を解いて自動採点。能動的想起と間隔反復で学習できます。",
   "lang": "ja",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f6f5f1",
   "theme_color": "#1d4e89",
   "categories": ["education"],
