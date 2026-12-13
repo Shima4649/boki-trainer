@@ -130,7 +130,8 @@
     const sheet = (q.sheet || []).map(b => block(q, b)).join("");
     return `<section class="bk-card" id="card-${esc(q.id)}" data-q="${esc(q.id)}">
       <div class="bk-qhead"><span class="bk-qno">問${no}</span><span class="bk-qtitle">${esc(q.title || "")}</span>
-        ${q.topic ? `<span class="bk-tag">${esc(q.topic)}</span>` : ""}<span class="bk-mark"></span></div>
+        ${q.topic ? `<span class="bk-tag">${esc(q.topic)}</span>` : ""}
+        ${(q.pages || []).length ? `<span class="bk-tag is-page">テキスト ${q.pages.map(p => `p.${esc(p)}`).join("、")}</span>` : ""}<span class="bk-mark"></span></div>
       ${q.text ? `<div class="bk-qtext">${esc(q.text).replace(/\n/g, "<br>")}</div>` : ""}
       ${data}
       <div class="bk-sheet"><div class="bk-sheet-label">解答欄</div>${sheet}</div>

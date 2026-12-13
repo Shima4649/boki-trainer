@@ -98,6 +98,7 @@ a { color: var(--bk-accent); }
   font-size: .72rem; color: var(--bk-accent); background: var(--bk-accent-soft);
   padding: 1px 8px; border-radius: 999px;
 }
+.bk-tag.is-page { color: var(--bk-sub); background: var(--bk-paper); border: 1px solid var(--bk-line); }
 .bk-mark { margin-left: auto; font-weight: 700; }
 .bk-mark.is-ok { color: var(--bk-ok); }
 .bk-mark.is-ng { color: var(--bk-ng); }
