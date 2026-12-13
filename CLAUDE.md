@@ -18,8 +18,12 @@ GitHub Pages で公開します。サーバー、ビルド、外部ライブラ�
 
 ```
 index.html             トップページ（科目一覧）
+manifest.json          アプリの名前・色・アイコン（PWA）
+sw.js                  サービスワーカー（オフライン用の保存と表示）
 assets/style.css       共通スタイル（色・フォント・余白）
 assets/engine.js       共通エンジン（描画・採点・保存）
+assets/pwa.js          アプリとして追加・オフライン対応（全ページで読み込む）
+assets/icons/          アプリのアイコン
 2kyu-shogyo/           2級 商業簿記（未作成）
 3kyu/                  日商簿記3級
   index.html           科目ページ（engine.js、config.js、問題ファイルを読み込む）
@@ -33,7 +37,7 @@ assets/engine.js       共通エンジン（描画・採点・保存）
 2. `config.js` の `subject` を新しいフォルダ名に変える。
 3. `index.html` のタイトル・見出し・説明文を変える（構造やクラスは変えない）。
 4. `questions/` に問題ファイルを作り、`index.html` に `<script>` を1行ずつ追加する。
-5. トップページ `index.html` の科目カードから `is-soon` を外し、説明を書く。
+5. トップページ `index.html` の科目カードから `is-soon` を外し、説明を書く（外さないとオフライン用に保存されない）。
 
 ## 問題データの書き方
 
@@ -123,11 +127,46 @@ Boki.add({
 「記録を書き出す」は `boki-trainer:` で始まるキーをすべて JSON ファイルに出力し、「記録を読み込む」で別の端末に移せる。
 キーの名前や記録の形式を変える場合は、既存の記録を読めるように移行処理を入れること（getSrs に旧形式の読み替えがある）。
 
+## アプリ化（PWA）とオフライン対応
+
+Android・iPhone・パソコンのホーム画面に追加でき、一度開けばオフラインでも使える。
+
+### 仕組み
+- `manifest.json`：アプリの名前・色・アイコン。GitHub Pages のサブパスで動くよう、パスはすべて相対で書く。
+- `sw.js`：同じサイトのファイルはネットワーク優先で取得し、成功したら保存する。4秒たっても返事がないときとオフラインのときは、保存済みの版を返す。
+- `assets/pwa.js`：サービスワーカーを登録し、トップページの科目カード（`is-soon` なし）をたどって、各ページが読み込むファイルの保存を依頼する。
+  すべて保存できたら、フッターに「オフライン対応：準備完了」と表示する。オフラインの帯、「アプリとして追加」ボタン、iPhone・iPad 用の案内もここで出す。
+- iPhone・iPad の案内を閉じたことは localStorage の `boki-pwa:ios-guide-closed` に記録する（学習記録の書き出しに含めないため、接頭辞を分けている）。
+- iPhone・iPad では、ホーム画面のアプリと Safari で学習記録の保存場所が別になる。移すときは「設定・記録」の書き出しと読み込みを使う。
+
+### 全ページの `<head>` に入れる行
+viewport は `width=device-width, initial-scale=1, viewport-fit=cover` にする。
+`style.css` の行から続けて次を書く（`../` は階層に合わせる。トップページでは不要）。
+
+```html
+<link rel="stylesheet" href="../assets/style.css">
+<meta name="theme-color" content="#1d4e89">
+<link rel="../manifest" href="../manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="簿記トレーナー">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="../assets/pwa.js" defer></script>
+```
+
+### 守ること
+- 新しい科目を追加するときは、科目カードの `is-soon` を外し、問題ファイルを `<script src="...">` で読み込む。`fetch` などでの動的な読み込みは使わない（保存の対象として見つけられないため）。
+- 問題や見た目を変えただけなら `sw.js` は直さない。保存方式を変えたときだけ `CACHE_NAME` の番号を上げる。
+- アイコンを変えるときは maskable 版（背景は全面塗り、文字は中央80%の円の中）も用意する。
+
 ## 確認方法
 
 - `index.html` をブラウザで直接開けば動く。最初は「今日の学習」が開く。URL の末尾に `#list` で問題一覧、`#settings` で設定を直接開ける（`fetch` を使っていないのでサーバー不要）。
 - 問題を追加したら、正解を入力して「完答」になること、1か所変えると×になることを確認する。
 - 合計の整合（T勘定の貸借、表の縦横の合計、報告書の差引）を必ず検算する。
+- オフライン対応は http(s) で開いたときだけ動く。ローカルでは http サーバーを立て、`/リポジトリ名/` のようなサブパスで配信して確認する。
 - スマートフォン幅（360px程度）で表がはみ出さず、横スクロールできることを確認する。
 
 ## 公開

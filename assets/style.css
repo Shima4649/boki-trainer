@@ -304,3 +304,53 @@ label.bk-btn { display: inline-flex; align-items: center; }
   .bk-ratings { gap: 4px; }
   .bk-rate-label { font-size: .85rem; }
 }
+
+/* ---------- アプリ化（PWA）とオフライン対応 ---------- */
+/* 横向きのとき、カメラなどの切り欠きに内容が隠れないようにする */
+.bk-header, .bk-main, .bk-bar, .bk-footer {
+  padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
+}
+
+/* 「アプリとして追加」ボタン */
+.bk-header-inner { position: relative; }
+.bk-install {
+  position: absolute; top: 0; right: 0;
+  font: inherit; font-size: .78rem; cursor: pointer; padding: 4px 14px; border-radius: 999px;
+  background: transparent; color: var(--bk-paper); border: 1px solid var(--bk-paper);
+}
+.bk-install:hover { background: var(--bk-paper); color: var(--bk-accent); }
+
+/* オフラインの帯 */
+.bk-offline {
+  position: sticky; top: 0; z-index: 20; background: var(--bk-ink); color: var(--bk-paper);
+  padding: 6px 16px; font-size: .8rem; text-align: center;
+}
+.bk-offline[hidden] { display: none; }
+.bk-ready { margin-left: 1em; }
+
+/* iPhone・iPad 用の案内 */
+.bk-ios-guide {
+  position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 480px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+  background: var(--bk-paper); border: 1px solid var(--bk-line); border-top: 4px solid var(--bk-accent);
+  border-radius: var(--bk-radius); box-shadow: 0 2px 10px rgba(0,0,0,.06);
+}
+.bk-ios-guide-body { flex: 1; min-width: 0; }
+.bk-ios-guide p { margin: 2px 0 0; font-size: .9rem; }
+.bk-ios-guide p.bk-sub { font-size: .75rem; }
+.bk-ios-guide-close {
+  font: inherit; font-size: .85rem; cursor: pointer; white-space: nowrap; padding: 6px 12px;
+  background: var(--bk-paper); color: var(--bk-accent); border: 1px solid var(--bk-accent); border-radius: var(--bk-radius-sm);
+}
+
+@media (max-width: 560px) {
+  .bk-install { position: static; display: block; margin: 8px 0; }
+}
+
+/* ホーム画面から開いたとき：時計やホームバーと重ならないようにする */
+@media (display-mode: standalone) {
+  .bk-header { padding-top: calc(18px + env(safe-area-inset-top)); }
+  .bk-offline { padding-top: calc(6px + env(safe-area-inset-top)); }
+  .bk-offline:not([hidden]) + .bk-header { padding-top: 18px; }
+  .bk-bar { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+}
