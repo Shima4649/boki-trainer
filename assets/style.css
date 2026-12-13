@@ -1,0 +1,294 @@
+/* ==========================================================
+   簿記トレーナー 共通スタイル
+   色・フォント・余白はすべてこの :root の変数で管理します。
+   各ページで独自の色やフォントを追加しないでください。
+   ========================================================== */
+:root {
+  /* 色 */
+  --bk-bg: #f6f5f1;          /* ページ背景 */
+  --bk-paper: #ffffff;       /* カード・解答用紙 */
+  --bk-ink: #1f2933;         /* 本文 */
+  --bk-sub: #6b7280;         /* 補足・ラベル */
+  --bk-line: #d9d4c7;        /* 罫線 */
+  --bk-line-strong: #1f2933; /* 勘定・合計の太線 */
+  --bk-accent: #1d4e89;      /* メインカラー（紺） */
+  --bk-accent-soft: #e8eef6; /* メインカラーの薄い背景 */
+  --bk-ok: #1a7f4b;          /* 正解 */
+  --bk-ok-bg: #e8f5ee;
+  --bk-ng: #b42318;          /* 不正解 */
+  --bk-ng-bg: #fdecea;
+  --bk-blank-bg: #fffbea;    /* 未記入の空欄 */
+  --bk-new: #2563eb;         /* 新しい問題（件数表示） */
+  --bk-hard: #b26a00;        /* 自己評価「難しい」 */
+
+  /* フォント */
+  --bk-font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+             "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --bk-size: 15px;
+
+  /* 形 */
+  --bk-radius: 10px;
+  --bk-radius-sm: 6px;
+  --bk-max: 920px;
+}
+
+* { box-sizing: border-box; }
+html { font-size: var(--bk-size); }
+body {
+  margin: 0;
+  background: var(--bk-bg);
+  color: var(--bk-ink);
+  font-family: var(--bk-font);
+  line-height: 1.7;
+}
+a { color: var(--bk-accent); }
+
+/* ---------- ヘッダー ---------- */
+.bk-header { background: var(--bk-accent); color: #fff; padding: 18px 16px; }
+.bk-header-inner { max-width: var(--bk-max); margin: 0 auto; }
+.bk-header h1 { margin: 0; font-size: 1.35rem; letter-spacing: .02em; }
+.bk-header p { margin: 4px 0 0; font-size: .85rem; opacity: .85; }
+.bk-header a.bk-back { color: #fff; font-size: .8rem; opacity: .85; text-decoration: none; }
+.bk-header a.bk-back:hover { text-decoration: underline; }
+
+.bk-main { max-width: var(--bk-max); margin: 0 auto; padding: 16px; }
+
+/* ---------- トップページの科目カード ---------- */
+.bk-subjects { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.bk-subject {
+  display: block; background: var(--bk-paper); border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius); padding: 18px; text-decoration: none; color: var(--bk-ink);
+  border-top: 4px solid var(--bk-accent);
+}
+.bk-subject:hover { box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+.bk-subject h2 { margin: 0 0 4px; font-size: 1.1rem; color: var(--bk-accent); }
+.bk-subject p { margin: 0; font-size: .85rem; color: var(--bk-sub); }
+.bk-subject.is-soon { opacity: .55; pointer-events: none; border-top-color: var(--bk-line); }
+
+/* ---------- 目次 ---------- */
+.bk-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.bk-toc a {
+  font-size: .8rem; text-decoration: none; padding: 3px 10px; border-radius: 999px;
+  background: var(--bk-paper); border: 1px solid var(--bk-line); color: var(--bk-ink);
+}
+.bk-toc a.is-ok { border-color: var(--bk-ok); color: var(--bk-ok); background: var(--bk-ok-bg); }
+.bk-toc a.is-ng { border-color: var(--bk-ng); color: var(--bk-ng); background: var(--bk-ng-bg); }
+
+/* ---------- 問題カード ---------- */
+.bk-card {
+  background: var(--bk-paper); border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius); padding: 18px; margin-bottom: 20px; scroll-margin-top: 12px;
+}
+.bk-card.is-ok { border-color: var(--bk-ok); box-shadow: inset 4px 0 0 var(--bk-ok); }
+.bk-card.is-ng { border-color: var(--bk-ng); box-shadow: inset 4px 0 0 var(--bk-ng); }
+.bk-qhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.bk-qno { font-weight: 700; color: var(--bk-accent); }
+.bk-qtitle { font-weight: 700; }
+.bk-tag {
+  font-size: .72rem; color: var(--bk-accent); background: var(--bk-accent-soft);
+  padding: 1px 8px; border-radius: 999px;
+}
+.bk-mark { margin-left: auto; font-weight: 700; }
+.bk-mark.is-ok { color: var(--bk-ok); }
+.bk-mark.is-ng { color: var(--bk-ng); }
+.bk-qtext { margin: 10px 0 12px; }
+
+.bk-block { margin: 12px 0; }
+.bk-text { white-space: normal; }
+.bk-caption { font-weight: 700; font-size: .9rem; margin-bottom: 4px; }
+.bk-unit { font-size: .75rem; color: var(--bk-sub); text-align: right; }
+.bk-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.bk-row > .bk-block { flex: 1 1 280px; margin: 0; }
+
+.bk-sheet {
+  border: 1px solid var(--bk-line); border-radius: var(--bk-radius-sm);
+  padding: 12px; margin-top: 14px; background: #fcfbf8;
+}
+.bk-sheet-label { font-size: .75rem; font-weight: 700; color: var(--bk-sub); letter-spacing: .1em; }
+
+/* ---------- 表（資料・配賦表・原価計算表など） ---------- */
+.bk-scroll { overflow-x: auto; }
+.bk-table { width: 100%; border-collapse: collapse; background: var(--bk-paper); font-size: .9rem; }
+.bk-table th, .bk-table td { border: 1px solid var(--bk-line); padding: 4px 8px; }
+.bk-table th { background: var(--bk-accent-soft); font-weight: 600; font-size: .82rem; text-align: center; white-space: nowrap; }
+.bk-table td.bk-lbl { white-space: nowrap; }
+.bk-table td.bk-val { text-align: right; }
+.bk-table tr.bk-sum td { border-top: 2px solid var(--bk-line-strong); font-weight: 600; }
+
+/* ---------- T勘定 ---------- */
+.bk-tacc { width: 100%; border-collapse: collapse; font-size: .9rem; background: var(--bk-paper); }
+.bk-tacc caption {
+  font-weight: 700; letter-spacing: .5em; padding-bottom: 2px;
+  border-bottom: 2px solid var(--bk-line-strong);
+}
+.bk-tacc td { padding: 3px 6px; }
+.bk-tacc td.bk-tl { white-space: nowrap; }
+.bk-tacc td.bk-ta { text-align: right; }
+.bk-tacc td.bk-tsplit { border-left: 2px solid var(--bk-line-strong); }
+.bk-tacc tr.bk-ttotal td.bk-ta { border-top: 1px solid var(--bk-line-strong); border-bottom: 3px double var(--bk-line-strong); }
+
+/* ---------- 報告書（製造原価報告書・損益計算書） ---------- */
+.bk-stmt { width: 100%; border-collapse: collapse; font-size: .9rem; background: var(--bk-paper); }
+.bk-stmt caption { font-weight: 700; letter-spacing: .3em; padding-bottom: 4px; }
+.bk-stmt td { padding: 3px 8px; border-bottom: 1px dotted var(--bk-line); }
+.bk-stmt td.bk-val { text-align: right; width: 9.5em; }
+.bk-stmt tr.bk-sum td.bk-val:not(:empty) { border-top: 1px solid var(--bk-line-strong); }
+.bk-stmt tr.bk-head td { font-weight: 700; }
+
+/* ---------- 仕訳 ---------- */
+.bk-journal td { padding: 4px; }
+.bk-journal input { width: 100%; }
+
+/* ---------- 入力欄 ---------- */
+.bk-slot { display: inline-flex; flex-direction: column; align-items: flex-end; width: 100%; }
+input.bk-blank, .bk-journal input {
+  font: inherit; font-size: .92rem; padding: 4px 6px;
+  border: 1px solid #c9c3b6; border-radius: var(--bk-radius-sm); background: var(--bk-blank-bg);
+  color: var(--bk-ink);
+}
+input.bk-blank { width: 100%; min-width: 6.5em; }
+.bk-num, input.bk-num { text-align: right; font-variant-numeric: tabular-nums; }
+input.bk-blank:focus, .bk-journal input:focus {
+  outline: 2px solid var(--bk-accent); outline-offset: 1px; background: #fff;
+}
+input.bk-blank.is-ok { border-color: var(--bk-ok); background: var(--bk-ok-bg); }
+input.bk-blank.is-ng { border-color: var(--bk-ng); background: var(--bk-ng-bg); }
+.bk-journal.is-ok { outline: 2px solid var(--bk-ok); }
+.bk-journal.is-ng { outline: 2px solid var(--bk-ng); }
+.bk-fix { font-size: .72rem; color: var(--bk-ng); font-weight: 600; white-space: nowrap; }
+.bk-fix:empty { display: none; }
+.bk-jfix:empty { display: none; }
+.bk-jfix { margin-top: 8px; font-size: .85rem; }
+.bk-jfix .bk-table td { padding: 2px 6px; }
+
+/* ---------- ボタン ---------- */
+.bk-btn {
+  font: inherit; font-size: .85rem; cursor: pointer; padding: 6px 14px;
+  border-radius: var(--bk-radius-sm); border: 1px solid var(--bk-accent);
+  background: var(--bk-paper); color: var(--bk-accent);
+}
+.bk-btn:hover { background: var(--bk-accent-soft); }
+.bk-btn.is-primary { background: var(--bk-accent); color: #fff; }
+.bk-btn.is-primary:hover { filter: brightness(1.1); }
+.bk-btn.is-small { font-size: .78rem; padding: 3px 10px; margin-top: 6px; }
+.bk-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+/* ---------- 解説 ---------- */
+.bk-note {
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--bk-radius-sm);
+  background: var(--bk-accent-soft); font-size: .88rem;
+}
+.bk-note::before { content: "解説　"; font-weight: 700; color: var(--bk-accent); }
+
+/* ---------- 下部の採点バー ---------- */
+.bk-bar {
+  position: sticky; bottom: 0; z-index: 10;
+  background: rgba(246, 245, 241, .96); border-top: 1px solid var(--bk-line);
+  padding: 10px 16px; display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.bk-score { font-weight: 700; }
+
+.bk-footer { max-width: var(--bk-max); margin: 0 auto; padding: 8px 16px 24px; font-size: .75rem; color: var(--bk-sub); }
+
+@media (max-width: 560px) {
+  :root { --bk-size: 14px; }
+  .bk-card { padding: 12px; }
+  .bk-table th, .bk-table td { padding: 3px 4px; }
+  input.bk-blank { min-width: 5.5em; }
+}
+
+/* ---------- 画面切り替えタブ ---------- */
+.bk-tabs {
+  display: flex; gap: 4px; margin-bottom: 16px;
+  border-bottom: 2px solid var(--bk-line);
+}
+.bk-tabs button {
+  font: inherit; font-size: .9rem; cursor: pointer; padding: 8px 14px;
+  background: none; border: none; border-bottom: 3px solid transparent; margin-bottom: -2px;
+  color: var(--bk-sub);
+}
+.bk-tabs button:hover { color: var(--bk-accent); }
+.bk-tabs button.is-active { color: var(--bk-accent); border-bottom-color: var(--bk-accent); font-weight: 700; }
+.bk-badge {
+  display: inline-block; min-width: 1.5em; padding: 0 6px; margin-left: 2px;
+  border-radius: 999px; background: var(--bk-ng); color: #fff; font-size: .72rem; font-weight: 700; text-align: center;
+}
+.bk-badge[hidden] { display: none; }
+
+/* モードごとの表示 */
+.bk-app[data-mode="review"] .bk-toc,
+.bk-app[data-mode="settings"] .bk-toc,
+.bk-app[data-mode="settings"] .bk-cards { display: none; }
+.bk-app[data-mode="review"] .bk-card:not(.is-current) { display: none; }
+.bk-bar[hidden] { display: none; }
+
+/* ---------- 復習モード ---------- */
+.bk-review-panel {
+  background: var(--bk-paper); border: 1px solid var(--bk-line); border-left: 4px solid var(--bk-accent);
+  border-radius: var(--bk-radius); padding: 12px 16px; margin-bottom: 16px;
+}
+.bk-review-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.bk-review-result:empty { display: none; }
+.bk-review-result { margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.bk-review-msg { font-weight: 700; }
+.bk-review-msg.is-ok { color: var(--bk-ok); }
+.bk-review-msg.is-ng { color: var(--bk-ng); }
+.bk-review-msg .bk-sub { font-weight: 400; margin-left: 6px; }
+.bk-sub { color: var(--bk-sub); font-size: .85rem; }
+
+/* ---------- 設定フォーム ---------- */
+.bk-form { display: grid; gap: 14px; margin-top: 12px; }
+.bk-form label { display: grid; gap: 4px; font-size: .9rem; font-weight: 600; }
+.bk-form small { font-weight: 400; color: var(--bk-sub); font-size: .78rem; }
+.bk-form input, .bk-form select {
+  font: inherit; font-size: .92rem; padding: 6px 8px; max-width: 360px;
+  border: 1px solid #c9c3b6; border-radius: var(--bk-radius-sm); background: #fff; color: var(--bk-ink);
+}
+.bk-form input:focus, .bk-form select:focus { outline: 2px solid var(--bk-accent); outline-offset: 1px; }
+label.bk-btn { display: inline-flex; align-items: center; }
+
+/* ---------- 能動的想起 × 間隔反復 ---------- */
+.bk-app:not([data-mode="review"]) .bk-only-review,
+.bk-app[data-mode="review"] .bk-only-list { display: none; }
+.bk-only-review[hidden], [data-grade][hidden] { display: none; }
+
+/* 残り件数（Anki と同じく 新規＝青・学習中＝赤・復習＝緑） */
+.bk-counts { display: inline-flex; gap: 10px; font-size: .85rem; font-weight: 700; }
+.bk-cnt.is-new { color: var(--bk-new); }
+.bk-cnt.is-learn { color: var(--bk-ng); }
+.bk-cnt.is-rev { color: var(--bk-ok); }
+.bk-review-guide { margin-top: 8px; font-size: .88rem; color: var(--bk-sub); }
+
+/* 自己評価ボタン */
+.bk-rating-box { margin-top: 12px; }
+.bk-card .bk-rating-box { border-top: 1px dashed var(--bk-line); padding-top: 12px; }
+.bk-ratings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; max-width: 560px; }
+.bk-rate {
+  font: inherit; cursor: pointer; border-radius: var(--bk-radius-sm); padding: 6px 4px 4px;
+  display: grid; justify-items: center; gap: 0; background: var(--bk-paper);
+  border: 1px solid var(--bk-line); border-bottom-width: 3px;
+}
+.bk-rate[hidden] { display: none; }
+.bk-rate:hover { background: var(--bk-bg); }
+.bk-rate-ivl { font-size: .75rem; color: var(--bk-sub); }
+.bk-rate-label { font-weight: 700; font-size: .95rem; }
+.bk-rate-key { font-size: .65rem; color: var(--bk-sub); }
+.bk-rate.is-again { border-bottom-color: var(--bk-ng); }   .bk-rate.is-again .bk-rate-label { color: var(--bk-ng); }
+.bk-rate.is-hard  { border-bottom-color: var(--bk-hard); } .bk-rate.is-hard .bk-rate-label { color: var(--bk-hard); }
+.bk-rate.is-good  { border-bottom-color: var(--bk-ok); }   .bk-rate.is-good .bk-rate-label { color: var(--bk-ok); }
+.bk-rate.is-easy  { border-bottom-color: var(--bk-accent); } .bk-rate.is-easy .bk-rate-label { color: var(--bk-accent); }
+.bk-link {
+  font: inherit; font-size: .8rem; margin-top: 8px; padding: 0; border: none; background: none;
+  color: var(--bk-accent); text-decoration: underline; cursor: pointer;
+}
+
+/* 設定画面 */
+.bk-howto { margin: 10px 0 6px; padding-left: 1.4em; font-size: .9rem; }
+.bk-howto li { margin-bottom: 6px; }
+.bk-details { margin-top: 14px; }
+.bk-details summary { cursor: pointer; font-size: .88rem; color: var(--bk-accent); font-weight: 600; }
+
+@media (max-width: 560px) {
+  .bk-ratings { gap: 4px; }
+  .bk-rate-label { font-size: .85rem; }
+}
