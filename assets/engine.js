@@ -433,6 +433,42 @@
     b.hidden = n === 0;
   }
 
+  /* ---------- 問題一覧の目次（論点ごとの表） ---------- */
+  function topicGroups() {
+    const groups = new Map(); // 論点の並びは、問題に最初に出てくる順
+    state.questions.forEach((q, i) => {
+      const t = q.topic || "その他";
+      if (!groups.has(t)) groups.set(t, []);
+      groups.get(t).push({ q, no: i + 1 });
+    });
+    return [...groups];
+  }
+  function tocHTML() {
+    const rows = topicGroups().map(([topic, items], i) => `<tr><td class="bk-toc-topic">${esc(topic)}</td>
+      <td class="bk-toc-num">${items.length}問</td>
+      <td><div class="bk-toc-links">${items.map(({ q, no }) =>
+        `<a href="#card-${esc(q.id)}" title="${esc(q.title || "")}">問${no}</a>`).join("")}</div></td>
+      <td class="bk-toc-status" data-toc-status="${i}"></td></tr>`).join("");
+    return `<nav class="bk-toc bk-scroll" aria-label="論点ごとの問題一覧"><table>
+      <thead><tr><th>論点</th><th class="bk-toc-num">問題数</th><th>問題</th><th>学習状況</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td class="bk-toc-topic">合計</td><td class="bk-toc-num">${state.questions.length}問</td><td></td>
+        <td class="bk-toc-status" data-toc-status="all"></td></tr></tfoot></table></nav>`;
+  }
+  /* 学習状況は学習記録から数える。0件の項目は表示しない */
+  function updateToc() {
+    const cards = getSrs().cards;
+    const status = qs => {
+      const n = { nw: 0, learn: 0, rev: 0 };
+      qs.forEach(q => { const c = cards[q.id]; n[!c ? "nw" : c.state === "review" ? "rev" : "learn"]++; });
+      return [["nw", "is-new", "未学習"], ["learn", "is-learn", "学習中"], ["rev", "is-rev", "復習"]]
+        .filter(([k]) => n[k]).map(([k, cls, label]) => `<span class="bk-cnt ${cls}">${label} ${n[k]}</span>`).join(" ");
+    };
+    const put = (key, qs) => { document.querySelector(`[data-toc-status="${key}"]`).innerHTML = status(qs); };
+    topicGroups().forEach(([, items], i) => put(i, items.map(x => x.q)));
+    put("all", state.questions);
+  }
+
   /* ---------- 復習モード ---------- */
   const review = { current: null, kind: null, done: 0, timer: null };
 
@@ -664,6 +700,7 @@
     document.querySelectorAll(".bk-card.is-current").forEach(c => c.classList.remove("is-current"));
     if (mode === "review") nextReview();
     if (mode === "settings") renderSettings();
+    if (mode === "list") updateToc();
     history.replaceState(null, "", mode === "list" ? location.pathname : "#" + mode);
     updateBadge();
     window.scrollTo({ top: 0 });
@@ -692,8 +729,6 @@
       const root = document.getElementById(rootId);
       root.classList.add("bk-app");
       root.id = "bk-app";
-      const toc = `<nav class="bk-toc">${state.questions.map((q, i) =>
-        `<a href="#card-${esc(q.id)}">問${i + 1} ${esc(q.topic || q.title || "")}</a>`).join("")}</nav>`;
       root.innerHTML = `
         <nav class="bk-tabs">
           <button type="button" data-mode-go="review">今日の学習 <span class="bk-badge" id="bk-due-badge" hidden></span></button>
@@ -701,7 +736,7 @@
           <button type="button" data-mode-go="settings">設定・記録</button>
         </nav>
         <div class="bk-review-panel" id="bk-review-panel" hidden></div>
-        ${toc}
+        ${tocHTML()}
         <div class="bk-cards">${state.questions.map((q, i) => card(q, i + 1)).join("")}</div>
         <div id="bk-settings" hidden></div>`;
 

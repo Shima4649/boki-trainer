@@ -66,9 +66,19 @@ a { color: var(--bk-accent); }
 .bk-subject.is-soon { opacity: .55; pointer-events: none; border-top-color: var(--bk-line); }
 
 /* ---------- 目次 ---------- */
-.bk-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.bk-toc { margin-bottom: 16px; }
+.bk-toc table { width: 100%; border-collapse: collapse; background: var(--bk-paper); font-size: .9rem; }
+.bk-toc th, .bk-toc td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--bk-line); }
+.bk-toc th { background: var(--bk-accent-soft); font-size: .82rem; white-space: nowrap; }
+.bk-toc tbody tr:nth-child(even) { background: var(--bk-bg); }
+.bk-toc tfoot td { font-weight: 700; border-top: 2px solid var(--bk-line-strong); }
+.bk-toc .bk-toc-topic { font-weight: 700; white-space: nowrap; }
+.bk-toc .bk-toc-num { text-align: right; white-space: nowrap; }
+.bk-toc-links { display: flex; flex-wrap: wrap; gap: 4px; min-width: 9em; }
+.bk-toc-status { font-size: .8rem; }
+.bk-toc-status .bk-cnt { white-space: nowrap; margin-right: 4px; }
 .bk-toc a {
-  font-size: .8rem; text-decoration: none; padding: 3px 10px; border-radius: 999px;
+  font-size: .8rem; text-decoration: none; padding: 1px 9px; border-radius: 999px; white-space: nowrap;
   background: var(--bk-paper); border: 1px solid var(--bk-line); color: var(--bk-ink);
 }
 .bk-toc a.is-ok { border-color: var(--bk-ok); color: var(--bk-ok); background: var(--bk-ok-bg); }
@@ -195,6 +205,7 @@ input.bk-blank.is-ng { border-color: var(--bk-ng); background: var(--bk-ng-bg); 
   .bk-card { padding: 12px; }
   .bk-table th, .bk-table td { padding: 3px 4px; }
   input.bk-blank { min-width: 5.5em; }
+  .bk-toc th, .bk-toc td { padding: 5px 6px; }
 }
 
 /* ---------- 画面切り替えタブ ---------- */
