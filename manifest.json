@@ -2,7 +2,6 @@
   "name": "簿記トレーナー",
   "short_name": "簿記トレーナー",
   "lang": "ja",
-  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
