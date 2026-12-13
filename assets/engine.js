@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const state = { subject: "", srsDefaults: null, questions: [], reg: {} };
+  const state = { subject: "", srsDefaults: null, textbook: "テキスト", questions: [], reg: {}, packInfo: [] };
 
   /* ---------- 小さな道具 ---------- */
   const esc = s => String(s).replace(/[&<>"']/g, c =>
@@ -122,6 +122,28 @@
       `<div class="bk-jfix" data-jfix="${id}"></div>`;
   }
 
+  /* ---------- テキストの参考ページ ---------- */
+  /* page: 29 / "29-31" / [29, 45] のどれでも書ける */
+  function pageList(q) {
+    if (q.page == null || q.page === "") return [];
+    return (Array.isArray(q.page) ? q.page : [q.page]).map(v => String(v).replace(/^p\.?\s*/i, "").trim()).filter(Boolean);
+  }
+  function pageLabel(q) {
+    const list = pageList(q);
+    return list.length ? `${esc(q.textbook || state.textbook)} p.${list.map(esc).join("、p.")}` : "";
+  }
+  /* 論点ごとのページ範囲：数字なら「p.29〜45」、それ以外は列挙 */
+  function pageRange(qs) {
+    const all = qs.flatMap(pageList);
+    if (!all.length) return "－";
+    const nums = all.flatMap(v => (v.match(/\d+/g) || []).map(Number));
+    if (nums.length && all.every(v => /^\d+(\s*[-〜~－]\s*\d+)?$/.test(v))) {
+      const lo = Math.min(...nums), hi = Math.max(...nums);
+      return lo === hi ? `p.${lo}` : `p.${lo}〜${hi}`;
+    }
+    return [...new Set(all)].map(v => "p." + esc(v)).join("、");
+  }
+
   /* ---------- 問題カード ---------- */
   function card(q, no) {
     state.reg[q.id] = { blanks: [], journals: [] };
@@ -131,7 +153,8 @@
     return `<section class="bk-card" id="card-${esc(q.id)}" data-q="${esc(q.id)}">
       <div class="bk-qhead"><span class="bk-qno">問${no}</span><span class="bk-qtitle">${esc(q.title || "")}</span>
         ${q.topic ? `<span class="bk-tag">${esc(q.topic)}</span>` : ""}
-        ${(q.pages || []).length ? `<span class="bk-tag is-page">テキスト ${q.pages.map(p => `p.${esc(p)}`).join("、")}</span>` : ""}<span class="bk-mark"></span></div>
+        ${q.pack ? `<span class="bk-tag" title="${esc(q.pack)}">個人用</span>` : ""}
+        ${pageList(q).length ? `<span class="bk-ref">${pageLabel(q)}</span>` : ""}<span class="bk-mark"></span></div>
       ${q.text ? `<div class="bk-qtext">${esc(q.text).replace(/\n/g, "<br>")}</div>` : ""}
       ${data}
       <div class="bk-sheet"><div class="bk-sheet-label">解答欄</div>${sheet}</div>
@@ -140,7 +163,8 @@
         <button type="button" class="bk-btn bk-only-review" data-giveup="${esc(q.id)}">わからない（答えを見る）</button>
         <button type="button" class="bk-btn bk-only-list" data-clear="${esc(q.id)}">クリア</button>
       </div>
-      ${q.note ? `<div class="bk-note" hidden>${esc(q.note).replace(/\n/g, "<br>")}</div>` : ""}
+      ${q.note || pageList(q).length ? `<div class="bk-note" hidden>${q.note ? esc(q.note).replace(/\n/g, "<br>") : ""}${
+        pageList(q).length ? `<div class="bk-note-ref">復習するときは ${pageLabel(q)} を確認しましょう。</div>` : ""}</div>` : ""}
     </section>`;
   }
 
@@ -266,6 +290,128 @@
           .forEach((e, k) => { e.value = vals[k] == null ? "" : vals[k]; });
       });
     });
+  }
+
+
+  /* ==========================================================
+     個人用の問題ファイル（JSON）
+     サイトには置かず、各端末の「設定・記録」タブから読み込む。
+     読み込んだ問題はこのブラウザの localStorage にだけ保存され、
+     サイト内の問題（questions/*.js）のあとに並ぶ。形式は CLAUDE.md を参照。
+     ========================================================== */
+  const PACK_APP = "boki-trainer-questions";
+  const packKey = () => PREFIX + "packs:" + state.subject;
+  const isPackKey = k => k.startsWith(PREFIX + "packs:");
+  function getPacks() {
+    const v = readJSON(packKey(), []);
+    return Array.isArray(v) ? v : [];
+  }
+
+  /* 問題ファイルを検査する。問題があれば errors に理由を入れる */
+  function checkPack(obj) {
+    const errors = [];
+    if (!obj || typeof obj !== "object") return { errors: ["JSON の形式ではありません。"] };
+    if (obj.app !== PACK_APP) errors.push(`"app": "${PACK_APP}" がありません（学習記録のファイルではありませんか？）。`);
+    if (obj.subject !== state.subject) errors.push(`この科目（${state.subject}）用のファイルではありません（subject: ${obj.subject || "なし"}）。`);
+    if (!obj.id || typeof obj.id !== "string") errors.push("ファイルの id がありません。");
+    if (!Array.isArray(obj.questions) || !obj.questions.length) errors.push("questions に問題がありません。");
+    if (errors.length) return { errors };
+
+    const builtIn = new Set(state.questions.filter(q => !q.pack).map(q => q.id));
+    const others = new Set(getPacks().filter(p => p.id !== obj.id).flatMap(p => (p.questions || []).map(q => q.id)));
+    const seen = new Set();
+    obj.questions.forEach((q, i) => {
+      const where = `${i + 1}問目${q && q.id ? `（${q.id}）` : ""}`;
+      if (!q || typeof q.id !== "string" || !q.id) { errors.push(`${where}：id がありません。`); return; }
+      if (seen.has(q.id)) errors.push(`${where}：ファイル内で id が重複しています。`);
+      if (builtIn.has(q.id)) errors.push(`${where}：サイト内の問題と id が重複しています。`);
+      if (others.has(q.id)) errors.push(`${where}：別の問題ファイルと id が重複しています。`);
+      seen.add(q.id);
+      if (!Array.isArray(q.sheet) || !q.sheet.length) { errors.push(`${where}：解答欄（sheet）がありません。`); return; }
+      try {
+        card(q, 0);
+        const r = state.reg[q.id];
+        if (!r.blanks.length && !r.journals.length) errors.push(`${where}：空欄 {"b": 正解} も仕訳もありません。`);
+        r.journals.forEach(j => {
+          if (!j.answer || !Array.isArray(j.answer.debit) || !Array.isArray(j.answer.credit))
+            errors.push(`${where}：仕訳の answer に debit と credit が必要です。`);
+        });
+      } catch (e) {
+        errors.push(`${where}：表示できません（${e.message}）。`);
+      } finally {
+        delete state.reg[q.id];
+      }
+    });
+    return { errors };
+  }
+
+  function importPack(file) {
+    const msg = document.getElementById("bk-pack-msg");
+    const reader = new FileReader();
+    reader.onload = () => {
+      let obj;
+      try { obj = JSON.parse(reader.result); }
+      catch (e) { msg.textContent = "JSON として読めませんでした：" + e.message; return; }
+      const { errors } = checkPack(obj);
+      if (errors.length) {
+        msg.innerHTML = "読み込めませんでした。<br>" + errors.slice(0, 10).map(esc).join("<br>") +
+          (errors.length > 10 ? `<br>ほか ${errors.length - 10} 件` : "");
+        return;
+      }
+      const packs = getPacks();
+      const old = packs.find(p => p.id === obj.id);
+      if (old && !confirm(`「${old.name || old.id}」を新しい内容（${obj.questions.length}問）に置き換えます。学習記録はそのまま残ります。よろしいですか？`)) return;
+      const pack = {
+        id: obj.id, name: obj.name || obj.id, textbook: obj.textbook || "",
+        importedAt: Date.now(), questions: obj.questions
+      };
+      const next = packs.filter(p => p.id !== obj.id).concat(pack);
+      try { localStorage.setItem(packKey(), JSON.stringify(next)); }
+      catch (e) { msg.textContent = "このブラウザに保存できませんでした（容量不足の可能性があります）。"; return; }
+      location.reload();
+    };
+    reader.readAsText(file);
+  }
+
+  function removePack(id) {
+    const packs = getPacks();
+    const p = packs.find(x => x.id === id);
+    if (!p || !confirm(`「${p.name || p.id}」をこのブラウザから削除しますか？（学習記録は残るので、読み込み直せば続きから学習できます）`)) return;
+    writeJSON(packKey(), packs.filter(x => x.id !== id));
+    location.reload();
+  }
+
+  /* 起動時：保存してある問題ファイルの問題を、サイト内の問題のあとに追加する */
+  function loadPacks() {
+    getPacks().forEach(p => {
+      let added = 0, skipped = 0;
+      (p.questions || []).forEach(q => {
+        if (!q || !q.id || state.questions.some(x => x.id === q.id)) { skipped++; return; }
+        const copy = Object.assign({}, q, { pack: p.name || p.id });
+        if (p.textbook && !copy.textbook) copy.textbook = p.textbook;
+        state.questions.push(copy);
+        added++;
+      });
+      state.packInfo.push({ id: p.id, name: p.name || p.id, importedAt: p.importedAt, added, skipped });
+    });
+  }
+
+  function packSectionHTML() {
+    const rows = state.packInfo.map(p =>
+      `<tr><td class="bk-lbl">${esc(p.name)}</td><td class="bk-val">${p.added}問${p.skipped ? `<br><small>（id 重複で${p.skipped}問除外）</small>` : ""}</td>` +
+      `<td>${p.importedAt ? mdLabel(p.importedAt) : "－"}</td>` +
+      `<td><button type="button" class="bk-btn is-small" data-pack-remove="${esc(p.id)}">削除</button></td></tr>`).join("");
+    return `<section class="bk-card">
+        <div class="bk-qhead"><span class="bk-qtitle">個人用の問題ファイル</span><span class="bk-tag">この科目・この端末</span></div>
+        ${rows ? `<div class="bk-scroll"><table class="bk-table">
+          <thead><tr><th>ファイル</th><th>問題数</th><th>読み込み日</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>` : `<p class="bk-sub">まだ読み込んでいません。</p>`}
+        <div class="bk-actions">
+          <label class="bk-btn is-primary">問題ファイルを読み込む<input type="file" accept=".json,application/json,text/plain" id="bk-pack-import" hidden></label>
+          <span class="bk-sub" id="bk-pack-msg"></span>
+        </div>
+        <p class="bk-sub">問題ファイル（.json）は、このブラウザの中にだけ保存され、サイトには公開されません。スマホとパソコンなど、使う端末ごとに一度ずつ読み込んでください。同じファイルの新しい版を読み込むと置き換わり、学習記録はそのまま引き継がれます。</p>
+      </section>`;
   }
 
   /* ==========================================================
@@ -434,42 +580,6 @@
     b.hidden = n === 0;
   }
 
-  /* ---------- 問題一覧の目次（論点ごとの表） ---------- */
-  function topicGroups() {
-    const groups = new Map(); // 論点の並びは、問題に最初に出てくる順
-    state.questions.forEach((q, i) => {
-      const t = q.topic || "その他";
-      if (!groups.has(t)) groups.set(t, []);
-      groups.get(t).push({ q, no: i + 1 });
-    });
-    return [...groups];
-  }
-  function tocHTML() {
-    const rows = topicGroups().map(([topic, items], i) => `<tr><td class="bk-toc-topic">${esc(topic)}</td>
-      <td class="bk-toc-num">${items.length}問</td>
-      <td><div class="bk-toc-links">${items.map(({ q, no }) =>
-        `<a href="#card-${esc(q.id)}" title="${esc(q.title || "")}">問${no}</a>`).join("")}</div></td>
-      <td class="bk-toc-status" data-toc-status="${i}"></td></tr>`).join("");
-    return `<nav class="bk-toc bk-scroll" aria-label="論点ごとの問題一覧"><table>
-      <thead><tr><th>論点</th><th class="bk-toc-num">問題数</th><th>問題</th><th>学習状況</th></tr></thead>
-      <tbody>${rows}</tbody>
-      <tfoot><tr><td class="bk-toc-topic">合計</td><td class="bk-toc-num">${state.questions.length}問</td><td></td>
-        <td class="bk-toc-status" data-toc-status="all"></td></tr></tfoot></table></nav>`;
-  }
-  /* 学習状況は学習記録から数える。0件の項目は表示しない */
-  function updateToc() {
-    const cards = getSrs().cards;
-    const status = qs => {
-      const n = { nw: 0, learn: 0, rev: 0 };
-      qs.forEach(q => { const c = cards[q.id]; n[!c ? "nw" : c.state === "review" ? "rev" : "learn"]++; });
-      return [["nw", "is-new", "未学習"], ["learn", "is-learn", "学習中"], ["rev", "is-rev", "復習"]]
-        .filter(([k]) => n[k]).map(([k, cls, label]) => `<span class="bk-cnt ${cls}">${label} ${n[k]}</span>`).join(" ");
-    };
-    const put = (key, qs) => { document.querySelector(`[data-toc-status="${key}"]`).innerHTML = status(qs); };
-    topicGroups().forEach(([, items], i) => put(i, items.map(x => x.q)));
-    put("all", state.questions);
-  }
-
   /* ---------- 復習モード ---------- */
   const review = { current: null, kind: null, done: 0, timer: null };
 
@@ -570,7 +680,7 @@
     const st = getSettings(), srs = getSrs(), now = Date.now();
     const rows = state.questions.map((q, i) => {
       const c = srs.cards[q.id];
-      const name = `<td class="bk-lbl">問${i + 1} ${esc(q.title || "")}</td>`;
+      const name = `<td class="bk-lbl">問${i + 1} ${esc(q.title || "")}${q.pack ? " <small>（個人用）</small>" : ""}</td>`;
       if (!c) return `<tr>${name}<td>新規</td><td>－</td><td>－</td><td>－</td><td class="bk-val">0</td><td class="bk-val">0</td></tr>`;
       const learning = c.state === "learning" || c.state === "relearning";
       const dueTxt = c.due <= now ? "今すぐ" : learning ? `${hmLabel(c.due)}` :
@@ -616,6 +726,7 @@
           <span class="bk-sub" id="bk-settings-msg"></span>
         </div>
       </section>
+      ${packSectionHTML()}
       <section class="bk-card">
         <div class="bk-qhead"><span class="bk-qtitle">学習記録</span><span class="bk-tag">この科目</span></div>
         <div class="bk-scroll"><table class="bk-table">
@@ -626,7 +737,7 @@
           <label class="bk-btn">記録を読み込む<input type="file" accept="application/json,.json" id="bk-import" hidden></label>
           <button type="button" class="bk-btn" data-settings="reset">この科目の記録を消す</button>
         </div>
-        <p class="bk-sub">記録はこのブラウザに保存されます。別の端末で続けるときは、書き出したファイルをその端末で読み込んでください（全科目の記録と設定がまとめて移ります）。</p>
+        <p class="bk-sub">記録はこのブラウザに保存されます。別の端末で続けるときは、書き出したファイルをその端末で読み込んでください（全科目の記録と設定がまとめて移ります。個人用の問題ファイルは含まれないので、別に読み込んでください）。</p>
       </section>`;
   }
 
@@ -660,7 +771,7 @@
     const data = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith(PREFIX)) data[k] = localStorage.getItem(k);
+      if (k && k.startsWith(PREFIX) && !isPackKey(k)) data[k] = localStorage.getItem(k); // 問題ファイルは含めない
     }
     const blob = new Blob([JSON.stringify({ app: "boki-trainer", version: 2, exportedAt: new Date().toISOString(), data }, null, 2)],
       { type: "application/json" });
@@ -678,11 +789,58 @@
         const obj = JSON.parse(reader.result);
         if (obj.app !== "boki-trainer" || !obj.data) throw new Error();
         if (!confirm("読み込んだ記録で、このブラウザの記録と設定を上書きします。よろしいですか？")) return;
-        Object.entries(obj.data).forEach(([k, v]) => { if (k.startsWith(PREFIX)) localStorage.setItem(k, v); });
+        Object.entries(obj.data).forEach(([k, v]) => { if (k.startsWith(PREFIX) && !isPackKey(k)) localStorage.setItem(k, v); });
         location.reload();
       } catch (e) { alert("記録ファイルを読み込めませんでした。"); }
     };
     reader.readAsText(file);
+  }
+
+  /* ---------- 論点別の目次（問題一覧の上の表） ---------- */
+  function topicGroups() {
+    const groups = new Map();
+    state.questions.forEach((q, i) => {
+      const t = q.topic || "その他";
+      if (!groups.has(t)) groups.set(t, []);
+      groups.get(t).push({ q, no: i + 1 });
+    });
+    return [...groups.entries()];
+  }
+
+  function tocHTML() {
+    const rows = topicGroups().map(([topic, list], gi) =>
+      `<tr><th scope="row" class="bk-toc-topic">${esc(topic)}</th>` +
+      `<td class="bk-toc-count">${list.length}問</td>` +
+      `<td class="bk-toc-page">${pageRange(list.map(x => x.q))}</td>` +
+      `<td class="bk-toc-links">${list.map(x =>
+        `<a href="#card-${esc(x.q.id)}" title="${esc(x.q.title || "")}${pageList(x.q).length ? "（p." + pageList(x.q).map(esc).join("、p.") + "）" : ""}">問${x.no}</a>`).join("")}</td>` +
+      `<td class="bk-toc-status" data-topic-index="${gi}"></td></tr>`).join("");
+    return `<nav class="bk-toc" aria-label="論点別の問題一覧"><div class="bk-scroll"><table class="bk-toc-table">
+      <thead><tr><th>論点</th><th>問題数</th><th>${esc(state.textbook)}</th><th>問題</th><th>学習状況</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><th scope="row">合計</th><td class="bk-toc-count">${state.questions.length}問</td><td colspan="3"></td></tr></tfoot>
+      </table></div></nav>`;
+  }
+
+  /* 学習状況の列：未学習・学習中・復習中の件数 */
+  function updateTocStatus() {
+    const cards = getSrs().cards;
+    topicGroups().forEach(([, list], gi) => {
+      const cell = document.querySelector(`.bk-toc-status[data-topic-index="${gi}"]`);
+      if (!cell) return;
+      let nw = 0, learn = 0, rev = 0;
+      list.forEach(({ q }) => {
+        const c = cards[q.id];
+        if (!c) nw++;
+        else if (c.state === "review") rev++;
+        else learn++;
+      });
+      cell.innerHTML = [
+        nw ? `<span class="bk-cnt is-new">未学習 ${nw}</span>` : "",
+        learn ? `<span class="bk-cnt is-learn">学習中 ${learn}</span>` : "",
+        rev ? `<span class="bk-cnt is-rev">復習 ${rev}</span>` : ""
+      ].join("");
+    });
   }
 
   /* ---------- 画面の切り替え ---------- */
@@ -701,7 +859,7 @@
     document.querySelectorAll(".bk-card.is-current").forEach(c => c.classList.remove("is-current"));
     if (mode === "review") nextReview();
     if (mode === "settings") renderSettings();
-    if (mode === "list") updateToc();
+    if (mode === "list") updateTocStatus();
     history.replaceState(null, "", mode === "list" ? location.pathname : "#" + mode);
     updateBadge();
     window.scrollTo({ top: 0 });
@@ -712,10 +870,12 @@
     /** 空欄 { b: 正解 } を作る */
     blank: v => ({ b: v }),
     /** 科目の設定。subject はローカル保存のキーになるので変更しないこと。
-        srs に SRS_DEFAULTS と同じ名前の項目を渡すと、この科目の初期値を変えられる */
+        srs に SRS_DEFAULTS と同じ名前の項目を渡すと、この科目の初期値を変えられる。
+        textbook に参考ページの前に付ける名前（初期値「テキスト」）を指定できる */
     setup(opts) {
       state.subject = opts.subject;
       state.srsDefaults = opts.srs || null;
+      state.textbook = opts.textbook || "テキスト"; // 参考ページの前に付ける名前
     },
     /** 問題の追加（questions/*.js から呼ぶ） */
     add(...qs) {
@@ -730,6 +890,8 @@
       const root = document.getElementById(rootId);
       root.classList.add("bk-app");
       root.id = "bk-app";
+      loadPacks();
+      const toc = tocHTML();
       root.innerHTML = `
         <nav class="bk-tabs">
           <button type="button" data-mode-go="review">今日の学習 <span class="bk-badge" id="bk-due-badge" hidden></span></button>
@@ -737,7 +899,7 @@
           <button type="button" data-mode-go="settings">設定・記録</button>
         </nav>
         <div class="bk-review-panel" id="bk-review-panel" hidden></div>
-        ${tocHTML()}
+        ${toc}
         <div class="bk-cards">${state.questions.map((q, i) => card(q, i + 1)).join("")}</div>
         <div id="bk-settings" hidden></div>`;
 
@@ -779,6 +941,7 @@
           document.getElementById("bk-settings-msg").textContent = "初期値に戻しました。";
         }
         if (d.settings === "export") exportRecords();
+        if (d.packRemove) removePack(d.packRemove);
         if (d.settings === "reset" && confirm("この科目の学習記録をすべて消しますか？（設定は残ります）")) {
           try { localStorage.removeItem(srsKey()); } catch (err) { /* 何もしない */ }
           renderSettings(); updateBadge();
@@ -793,6 +956,7 @@
       });
       root.addEventListener("change", e => {
         if (e.target.id === "bk-import" && e.target.files[0]) importRecords(e.target.files[0]);
+        if (e.target.id === "bk-pack-import" && e.target.files[0]) { importPack(e.target.files[0]); e.target.value = ""; }
       });
       root.querySelector(".bk-cards").addEventListener("input", save);
       root.querySelector(".bk-cards").addEventListener("change", save);

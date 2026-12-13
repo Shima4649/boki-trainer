@@ -1,108 +1,103 @@
 /* ==========================================================
    簿記トレーナー サービスワーカー（オフライン対応）
-   ・同じサイトのファイルはネットワーク優先。つながらないときは保存済みの版を返す。
-   ・科目ページと問題ファイルは assets/pwa.js が集めて precache を依頼するので、
-     問題を追加してもこのファイルを直す必要はない。
-   ・保存方式を変えたときだけ CACHE_NAME の番号を上げる。
+
+   - オンライン時はネットから最新版を読み込み、同時に保存する（ネットワーク優先）。
+   - オフライン時や通信が遅いときは、保存しておいた版を表示する。
+   - assets/pwa.js が全科目のページと問題ファイルを調べて保存を依頼するので、
+     問題ファイルを追加してもこのファイルを直す必要はない。
+   - 保存方式を変えたときだけ CACHE_NAME の番号を上げる（古い保存は自動で消える）。
    ========================================================== */
-const CACHE_PREFIX = "boki-trainer-";
-const CACHE_NAME = CACHE_PREFIX + "v1";
-const TIMEOUT_MS = 4000;
+const CACHE_NAME = "boki-trainer-v1";
+const NETWORK_TIMEOUT_MS = 4000;
+
+/* 最初に必ず保存しておくファイル */
 const CORE = [
   "./",
-  "manifest.json",
-  "assets/style.css",
-  "assets/engine.js",
-  "assets/pwa.js",
-  "assets/icons/icon-192.png",
-  "assets/icons/icon-512.png",
-  "assets/icons/icon-maskable-192.png",
-  "assets/icons/icon-maskable-512.png",
-  "assets/icons/apple-touch-icon.png",
-  "assets/icons/favicon-32.png"
+  "./index.html",
+  "./manifest.json",
+  "./assets/style.css",
+  "./assets/engine.js",
+  "./assets/pwa.js",
+  "./assets/icons/icon-192.png",
+  "./assets/icons/icon-512.png",
+  "./assets/icons/icon-maskable-192.png",
+  "./assets/icons/icon-maskable-512.png",
+  "./assets/icons/apple-touch-icon.png",
+  "./assets/icons/favicon-32.png"
 ];
-
-/* 保存するときの名前。クエリと # を除き、「/index.html」は「/」にそろえる */
-function keyOf(url) {
-  const u = new URL(url, self.registration.scope);
-  return u.origin + u.pathname.replace(/\/index\.html$/, "/");
-}
-const inScope = url => new URL(url, self.registration.scope).href.startsWith(self.registration.scope);
-
-async function save(url, res) {
-  if (res.status !== 200 || res.type !== "basic") return;
-  // 転送された応答はページの表示に使えないため、作り直してから保存する
-  const copy = res.redirected ? new Response(await res.blob(), { headers: res.headers }) : res;
-  await (await caches.open(CACHE_NAME)).put(keyOf(url), copy);
-}
-async function saved(url) {
-  return (await caches.open(CACHE_NAME)).match(keyOf(url));
-}
-/* no-cache：ブラウザの古い控えを使わず、更新がないかをサーバーに確かめる */
-async function fetchAndSave(url) {
-  const res = await fetch(url, { cache: "no-cache" });
-  if (!res.ok) throw new Error(res.status + " " + url);
-  await save(url, res);
-}
 
 self.addEventListener("install", event => {
   self.skipWaiting();
-  event.waitUntil(Promise.all(CORE.map(p => fetchAndSave(new URL(p, self.registration.scope).href))));
+  event.waitUntil(caches.open(CACHE_NAME).then(cache =>
+    Promise.all(CORE.map(u => cache.add(u).catch(() => null)))));
 });
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    const names = await caches.keys();
-    await Promise.all(names.filter(n => n.startsWith(CACHE_PREFIX) && n !== CACHE_NAME).map(n => caches.delete(n)));
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith("boki-trainer-") && k !== CACHE_NAME).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
 
-function offlineResponse() {
-  return new Response(
-    `<!DOCTYPE html><html lang="ja"><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>オフライン</title>
-<p>オフラインのため表示できません</p>`,
-    { status: 503, headers: { "Content-Type": "text/html; charset=UTF-8" } });
+/* 保存済みの版を探す（クエリやハッシュ、末尾の index.html の有無の違いは無視） */
+async function fromCache(request) {
+  const cache = await caches.open(CACHE_NAME);
+  let res = await cache.match(request, { ignoreSearch: true });
+  if (res) return res;
+  const url = new URL(request.url);
+  if (url.pathname.endsWith("/")) res = await cache.match(url.origin + url.pathname + "index.html");
+  else if (url.pathname.endsWith("/index.html")) res = await cache.match(url.origin + url.pathname.replace(/index\.html$/, ""));
+  return res || null;
+}
+
+async function saveCopy(request, response) {
+  if (!response || !response.ok || response.type !== "basic") return;
+  const cache = await caches.open(CACHE_NAME);
+  await cache.put(request, response.clone());
+}
+
+/* ネットワーク優先。時間がかかるときは保存済みの版を先に返し、裏で最新版を保存する */
+async function networkFirst(event) {
+  const request = event.request;
+  const network = fetch(request).then(async res => { await saveCopy(request, res); return res; });
+  event.waitUntil(network.catch(() => null));
+  const timeout = new Promise(resolve => setTimeout(resolve, NETWORK_TIMEOUT_MS, null));
+  try {
+    const fast = await Promise.race([network, timeout]);
+    if (fast) return fast;
+  } catch (e) { /* オフライン */ }
+  const cached = await fromCache(request);
+  if (cached) return cached;
+  try { return await network; } catch (e) { /* オフラインで保存もない */ }
+  if (request.mode === "navigate") {
+    const home = await fromCache(new Request(new URL("./index.html", self.registration.scope)));
+    if (home) return home;
+  }
+  return new Response("オフラインのため表示できません。一度オンラインで開いてください。",
+    { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
 self.addEventListener("fetch", event => {
   const req = event.request;
-  if (req.method !== "GET" || !inScope(req.url)) return;
-
-  // ページの表示（navigate）は設定を上書きできないブラウザがあるため、URL から取り直す
-  const network = req.mode === "navigate"
-    ? fetch(req.url, { cache: "no-cache", redirect: "manual" })
-    : fetch(req, { cache: "no-cache" });
-  // 先に保存済みの版を返した場合も、裏で更新を保存する
-  event.waitUntil(network.then(res => save(req.url, res.clone())).catch(() => {}));
-
-  event.respondWith((async () => {
-    let timer;
-    const timeout = new Promise(resolve => { timer = setTimeout(resolve, TIMEOUT_MS); });
-    try {
-      const res = await Promise.race([network, timeout]);
-      if (res) return res;
-      return (await saved(req.url)) || await network; // 4秒たっても返事がない
-    } catch (e) {
-      return (await saved(req.url)) || offlineResponse();
-    } finally {
-      clearTimeout(timer);
-    }
-  })());
+  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  event.respondWith(networkFirst(event));
 });
 
-/* pwa.js から {type:"precache", urls} を受け取り、まとめて保存する */
+/* pwa.js から「これらを保存して」と頼まれたとき */
 self.addEventListener("message", event => {
-  const msg = event.data || {};
-  if (msg.type !== "precache" || !Array.isArray(msg.urls)) return;
+  const data = event.data || {};
+  if (data.type !== "precache" || !Array.isArray(data.urls)) return;
   event.waitUntil((async () => {
-    const urls = msg.urls.filter(inScope);
-    const results = await Promise.all(urls.map(async url => {
-      try { await fetchAndSave(url); return true; }
-      catch (e) { return !!(await saved(url)); } // 取得できなくても、保存済みなら使える
+    const cache = await caches.open(CACHE_NAME);
+    let ok = 0;
+    await Promise.all(data.urls.map(async u => {
+      try {
+        const res = await fetch(u, { cache: "no-cache" });
+        if (res.ok) { await cache.put(u, res); ok++; }
+      } catch (e) { /* 取れなかったものは次回 */ }
     }));
     const clients = await self.clients.matchAll({ includeUncontrolled: true });
-    clients.forEach(c => c.postMessage({ type: "precached", ok: results.filter(Boolean).length, total: urls.length }));
+    clients.forEach(c => c.postMessage({ type: "precached", ok, total: data.urls.length }));
   })());
 });

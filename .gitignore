@@ -1,1 +1,3 @@
-materials/
+# 個人用の問題ファイル（PDF などから作ったもの）。サイトには公開しない
+private/*
+!private/README.md

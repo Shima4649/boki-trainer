@@ -1,125 +1,176 @@
 /* ==========================================================
-   簿記トレーナー アプリ化（PWA）とオフライン対応
-   全ページの <head> で defer で読み込みます。
+   簿記トレーナー アプリ化（PWA）の共通処理
+   すべてのページの <head> で <script src="…/assets/pwa.js" defer></script> として読み込む。
+
+   - サービスワーカーを登録して、オフラインでも使えるようにする。
+   - トップページと各科目のページを調べ、必要なファイル（問題ファイルを含む）をまとめて保存する。
+   - Android / パソコンの Chrome では、ヘッダーに「アプリとして追加」ボタンを出す。
+   - iPhone / iPad では、ホーム画面への追加方法を案内する。
    ========================================================== */
-(() => {
+(function () {
   "use strict";
-  const TOP = new URL("../", document.currentScript.src).href; // サイトのトップ（assets/ の1つ上）
-  // 「記録を書き出す」の対象（boki-trainer:）に入らないよう、別の接頭辞にする
-  const GUIDE_KEY = "boki-pwa:ios-guide-closed";
+  const script = document.currentScript;
+  const root = new URL("../", script.src);            // サイトのトップ（assets/ の1つ上）
+  const DISMISS_KEY = "boki-trainer:ios-hint-dismissed";
+  const isStandalone = () =>
+    window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
-  const el = (tag, cls, text) => {
-    const e = document.createElement(tag);
-    e.className = cls;
-    if (text) e.textContent = text;
-    return e;
-  };
+  /* ---------- オフライン対応 ---------- */
+  function sameSite(u) {
+    try { const x = new URL(u, location.href); return x.origin === root.origin && x.pathname.startsWith(root.pathname); }
+    catch (e) { return false; }
+  }
 
-  /* ---------- オフラインの帯 ---------- */
-  const band = el("div", "bk-offline", "オフラインで使用中です。学習記録はこの端末に保存されます。");
-  band.setAttribute("role", "status");
-  const updateBand = () => { band.hidden = navigator.onLine; };
-  updateBand();
-  document.body.prepend(band);
-  window.addEventListener("online", updateBand);
-  window.addEventListener("offline", updateBand);
+  function resourcesOf(doc, pageUrl) {
+    const urls = [];
+    doc.querySelectorAll("script[src], link[href]").forEach(el => {
+      const rel = (el.getAttribute("rel") || "").toLowerCase();
+      if (el.tagName === "LINK" && !/stylesheet|manifest|icon|apple-touch-icon/.test(rel)) return;
+      const u = new URL(el.getAttribute(el.tagName === "SCRIPT" ? "src" : "href"), pageUrl).href;
+      if (sameSite(u)) urls.push(u);
+    });
+    return urls;
+  }
+
+  /* トップページ → 各科目ページ（準備中を除く）の順にたどって、保存するファイルを集める */
+  async function collectUrls() {
+    const urls = new Set([root.href, new URL("index.html", root).href, new URL("manifest.json", root).href]);
+    const parse = html => new DOMParser().parseFromString(html, "text/html");
+    const topUrl = new URL("index.html", root).href;
+    const top = parse(await (await fetch(topUrl, { cache: "no-cache" })).text());
+    resourcesOf(top, topUrl).forEach(u => urls.add(u));
+    const pages = [...top.querySelectorAll("a.bk-subject[href]:not(.is-soon)")]
+      .map(a => new URL(a.getAttribute("href"), topUrl).href).filter(sameSite);
+    await Promise.all(pages.map(async p => {
+      try {
+        const doc = parse(await (await fetch(p, { cache: "no-cache" })).text());
+        urls.add(p);
+        resourcesOf(doc, p).forEach(u => urls.add(u));
+      } catch (e) { /* 取れなかった科目は次回 */ }
+    }));
+    return [...urls].map(u => u.split("#")[0]);
+  }
+
+  function setStatus(text) {
+    const footer = document.querySelector(".bk-footer");
+    if (!footer) return;
+    let el = document.getElementById("bk-offline-status");
+    if (!el) {
+      el = document.createElement("span");
+      el.id = "bk-offline-status";
+      el.className = "bk-offline-status";
+      footer.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function showConnection() {
+    document.documentElement.classList.toggle("is-offline", !navigator.onLine);
+    let bar = document.getElementById("bk-offline-bar");
+    if (!navigator.onLine) {
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "bk-offline-bar";
+        bar.className = "bk-offline-bar";
+        bar.textContent = "オフラインで使用中です。学習記録はこの端末に保存されます。";
+        document.body.prepend(bar);
+      }
+    } else if (bar) bar.remove();
+  }
+  window.addEventListener("online", showConnection);
+  window.addEventListener("offline", showConnection);
+
+  async function setupOffline() {
+    if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+    try {
+      await navigator.serviceWorker.register(new URL("sw.js", root).href, { scope: root.pathname });
+      const reg = await navigator.serviceWorker.ready;
+      navigator.serviceWorker.addEventListener("message", e => {
+        if (e.data && e.data.type === "precached") {
+          setStatus(e.data.ok === e.data.total
+            ? "オフライン対応：準備完了"
+            : `オフライン対応：${e.data.ok} / ${e.data.total} ファイルを保存`);
+        }
+      });
+      if (!navigator.onLine) return;
+      const urls = await collectUrls();
+      (reg.active || navigator.serviceWorker.controller).postMessage({ type: "precache", urls });
+    } catch (e) { /* 対応していない環境では何もしない */ }
+  }
 
   /* ---------- アプリとして追加 ---------- */
-  const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  // iPad は Mac と名乗るため、タッチ対応かどうかで見分ける
-  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  let deferredPrompt = null;
+
+  function installButton() {
+    let btn = document.getElementById("bk-install");
+    if (btn) return btn;
+    const host = document.querySelector(".bk-header-inner");
+    if (!host) return null;
+    btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "bk-install";
+    btn.className = "bk-install";
+    btn.textContent = "アプリとして追加";
+    btn.hidden = true;
+    host.appendChild(btn);
+    btn.addEventListener("click", async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice.catch(() => null);
+        deferredPrompt = null;
+        btn.hidden = true;
+      } else {
+        showIosHint(true);
+      }
+    });
+    return btn;
+  }
+
+  /* Android / パソコンの Chrome・Edge：インストールできるときだけボタンを出す */
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = installButton();
+    if (btn) btn.hidden = false;
+  });
+  window.addEventListener("appinstalled", () => {
+    const btn = document.getElementById("bk-install");
+    if (btn) btn.hidden = true;
+    deferredPrompt = null;
+  });
+
+  /* iPhone / iPad：自動のインストール案内がないので、追加方法を表示する */
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  let button = null;
-
-  function showButton(onClick) {
-    const inner = document.querySelector(".bk-header-inner");
-    if (!inner) return;
-    if (button) button.remove();
-    button = el("button", "bk-install", "アプリとして追加");
-    button.type = "button";
-    button.addEventListener("click", onClick);
-    const h1 = inner.querySelector("h1");
-    if (h1) h1.after(button); else inner.append(button);
-  }
-  function hideButton() {
-    if (button) button.remove();
-    button = null;
-  }
-
-  window.addEventListener("beforeinstallprompt", event => {
-    event.preventDefault();
-    showButton(async () => {
-      hideButton(); // 確認の表示は1回しか使えない。取り消した場合はブラウザが再び知らせてくる
-      event.prompt();
-      await event.userChoice;
+  function showIosHint(force) {
+    if (!isIos || isStandalone()) return;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(DISMISS_KEY) === "1"; } catch (e) { /* 何もしない */ }
+    if (dismissed && !force) return;
+    if (document.getElementById("bk-ios-hint")) return;
+    const box = document.createElement("div");
+    box.id = "bk-ios-hint";
+    box.className = "bk-ios-hint";
+    box.innerHTML = `<strong>ホーム画面に追加するには</strong><br>
+      画面の共有ボタン（□に↑のマーク）をタップし、「ホーム画面に追加」を選んでください。
+      <button type="button" class="bk-ios-hint-close" aria-label="閉じる">×</button>`;
+    box.querySelector("button").addEventListener("click", () => {
+      try { localStorage.setItem(DISMISS_KEY, "1"); } catch (e) { /* 何もしない */ }
+      box.remove();
     });
-  });
-  window.addEventListener("appinstalled", hideButton);
-
-  function showGuide() {
-    if (document.querySelector(".bk-ios-guide")) return;
-    const guide = el("div", "bk-ios-guide");
-    guide.setAttribute("role", "dialog");
-    guide.setAttribute("aria-label", "ホーム画面に追加する方法");
-    const body = el("div", "bk-ios-guide-body");
-    body.append(
-      el("strong", "", "アプリとして追加できます"),
-      el("p", "", "共有ボタン →「ホーム画面に追加」"),
-      el("p", "bk-sub", "これまでの学習記録は「設定・記録」で書き出し、追加したアプリで読み込んでください。"));
-    const close = el("button", "bk-ios-guide-close", "閉じる");
-    close.type = "button";
-    close.addEventListener("click", () => {
-      guide.remove();
-      try { localStorage.setItem(GUIDE_KEY, "1"); } catch (e) { /* 保存できない環境では何もしない */ }
-    });
-    guide.append(body, close);
-    document.body.append(guide);
-  }
-  if (isIOS && !standalone) {
-    showButton(showGuide);
-    let closed = null;
-    try { closed = localStorage.getItem(GUIDE_KEY); } catch (e) { /* 読めない環境では表示する */ }
-    if (!closed) showGuide();
+    document.body.appendChild(box);
   }
 
-  /* ---------- オフライン用の保存 ---------- */
-  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
-
-  async function fetchPage(url) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(res.status + " " + url);
-    return new DOMParser().parseFromString(await res.text(), "text/html");
-  }
-  /* ページが読み込むファイルを集める */
-  function filesOf(doc, pageUrl) {
-    const list = [pageUrl];
-    doc.querySelectorAll('script[src], link[rel~="stylesheet"], link[rel~="manifest"], link[rel~="icon"], link[rel="apple-touch-icon"]')
-      .forEach(e => list.push(new URL(e.getAttribute("src") || e.getAttribute("href"), pageUrl).href));
-    return list;
-  }
-  async function collect() {
-    const top = await fetchPage(TOP);
-    const pages = [...top.querySelectorAll("a.bk-subject:not(.is-soon)")]
-      .map(a => new URL(a.getAttribute("href"), TOP).href);
-    const lists = await Promise.all(pages.map(async url => filesOf(await fetchPage(url), url)));
-    return [...new Set([...filesOf(top, TOP), ...lists.flat()])];
-  }
-  function showReady() {
-    const footer = document.querySelector(".bk-footer");
-    if (footer && !footer.querySelector(".bk-ready")) footer.append(el("span", "bk-ready", "オフライン対応：準備完了"));
-  }
-
-  navigator.serviceWorker.addEventListener("message", event => {
-    const msg = event.data || {};
-    if (msg.type === "precached" && msg.total > 0 && msg.ok === msg.total) showReady();
-  });
-  (async () => {
-    try {
-      await navigator.serviceWorker.register(TOP + "sw.js", { scope: TOP });
-      const reg = await navigator.serviceWorker.ready;
-      reg.active.postMessage({ type: "precache", urls: await collect() });
-    } catch (e) {
-      console.warn("オフライン用の保存ができませんでした", e); // 通常の利用には影響しない
+  function init() {
+    showConnection();
+    setupOffline();
+    if (deferredPrompt) { const b = installButton(); if (b) b.hidden = false; }
+    if (isIos && !isStandalone()) {
+      const btn = installButton();
+      if (btn) btn.hidden = false;
+      showIosHint(false);
     }
-  })();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();

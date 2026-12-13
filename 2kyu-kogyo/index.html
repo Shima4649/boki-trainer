@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>日商簿記2級 工業簿記｜簿記トレーナー</title>
+<link rel="stylesheet" href="../assets/style.css">
+<meta name="theme-color" content="#1d4e89">
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="簿記トレーナー">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="../assets/pwa.js" defer></script>
+</head>
+<body>
+<header class="bk-header">
+  <div class="bk-header-inner">
+    <a class="bk-back" href="../index.html">← 科目一覧</a>
+    <h1>日商簿記2級　工業簿記</h1>
+    <p>「今日の学習」では、答えを見ずに解いて（能動的想起）、思い出しやすさを自己評価すると、次に出題する時期が自動で決まります（間隔反復）。</p>
+  </div>
+</header>
+
+<main class="bk-main" id="app"></main>
+
+<footer class="bk-footer">サイト内の問題はすべてオリジナルです。個人用の問題ファイルは、読み込んだ端末の中にだけ保存されます。</footer>
+
+<script src="../assets/engine.js"></script>
+<script src="config.js"></script>
+<!-- 問題ファイルを追加したら、ここに1行ずつ足します -->
+<script src="questions/sample.js"></script>
+<script>Boki.start("app");</script>
+</body>
+</html>
