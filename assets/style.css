@@ -98,7 +98,7 @@ a { color: var(--bk-accent); }
 .bk-caption { font-weight: 700; font-size: .9rem; margin-bottom: 4px; }
 .bk-unit { font-size: .75rem; color: var(--bk-sub); text-align: right; }
 .bk-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.bk-row > .bk-block { flex: 1 1 280px; margin: 0; }
+.bk-row > .bk-block { flex: 1 1 280px; min-width: 0; margin: 0; }
 
 .bk-sheet {
   border: 1px solid var(--bk-line); border-radius: var(--bk-radius-sm);

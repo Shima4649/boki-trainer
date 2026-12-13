@@ -20,7 +20,7 @@ GitHub Pages で公開します。サーバー、ビルド、外部ライブラ�
 index.html             トップページ（科目一覧）
 assets/style.css       共通スタイル（色・フォント・余白）
 assets/engine.js       共通エンジン（描画・採点・保存）
-3kyu/                  日商簿記3級（未作成）
+3kyu/                  日商簿記3級（構成は 2kyu-kogyo/ と同じ）
 2kyu-shogyo/           2級 商業簿記（未作成）
 2kyu-kogyo/            2級 工業簿記
   index.html           科目ページ（engine.js、config.js、問題ファイルを読み込む）
