@@ -462,8 +462,8 @@
     return s;
   }
 
-  function getSrs() {
-    const s = readJSON(srsKey(), {});
+  const getSrs = () => normalizeSrs(readJSON(srsKey(), {}));
+  function normalizeSrs(s) {
     s.cards = s.cards || {};
     s.newLog = s.newLog || {};
     // 旧形式（日付文字列の due）の記録を読み替える
@@ -478,6 +478,54 @@
     });
     return s;
   }
+
+  /* ---------- 学習記録の統合（自動同期と「記録を読み込む」で使う） ----------
+     問題ごとに、最後に学習した日時（last）が新しいほうを残す。
+     resetAt … この科目の記録を消した日時。これより前の記録は、別の端末に残っていても復活させない。
+     restored … ファイルから戻した日時。消したあとに自分で読み込んだ記録は残す。
+     first … その問題を初めて学習した日時。今日の新しい問題の数を、端末をまたいで数えるために使う。 */
+  function newerCard(a, b) {
+    if (!a || !b) return a || b;
+    const order = [(a.last || 0) - (b.last || 0), (a.reps || 0) - (b.reps || 0), stable(a) < stable(b) ? -1 : 1];
+    const c = Object.assign({}, (order.find(n => n) || 1) > 0 ? a : b);
+    const firsts = [a.first, b.first].filter(Boolean);
+    if (firsts.length) c.first = Math.min(...firsts);
+    const restored = Math.max(a.restored || 0, b.restored || 0);
+    if (restored) c.restored = restored;
+    return c;
+  }
+  function mergeSrs(a, b) {
+    [a, b] = [a, b].map(x => normalizeSrs(JSON.parse(JSON.stringify(x || {}))));
+    const resetAt = Math.max(a.resetAt || 0, b.resetAt || 0);
+    const out = { cards: {}, newLog: {} };
+    if (resetAt) out.resetAt = resetAt;
+    const alive = c => c && (!resetAt || Math.max(c.last || 0, c.restored || 0) > resetAt) ? c : null;
+    new Set([...Object.keys(a.cards), ...Object.keys(b.cards)]).forEach(id => {
+      const c = newerCard(alive(a.cards[id]), alive(b.cards[id]));
+      if (c) out.cards[id] = c;
+    });
+    // 新しい問題の数：両方の端末で学習した日は、多いほうの件数と、その日に始めた問題数の大きいほうを使う
+    [a, b].filter(x => (x.resetAt || 0) === resetAt).forEach(x =>
+      Object.entries(x.newLog).forEach(([day, n]) => { out.newLog[day] = Math.max(out.newLog[day] || 0, n); }));
+    const started = {};
+    Object.values(out.cards).forEach(c => { if (c.first) { const d = dayKey(c.first); started[d] = (started[d] || 0) + 1; } });
+    const oldest = dayKey(Date.now() - 30 * DAY);
+    Object.entries(started).forEach(([day, n]) => { out.newLog[day] = Math.max(out.newLog[day] || 0, n); });
+    Object.keys(out.newLog).forEach(day => { if (day < oldest) delete out.newLog[day]; });
+    return out;
+  }
+  /* 設定は、あとから変えたほうをまるごと使う。日時が同じなら b */
+  function mergeSettings(a, b) {
+    if (!a || !b) return a || b || null;
+    return (a.updatedAt || 0) > (b.updatedAt || 0) ? a : b;
+  }
+  /* 項目の順番に左右されない文字列にする（同じ内容かどうかの比較用） */
+  function stable(v) {
+    return JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([m], [n]) => m < n ? -1 : 1)) : x);
+  }
+  /* この端末で学習記録や設定が変わったことを知らせる（assets/sync.js が受け取る） */
+  const notifyRecords = () => document.dispatchEvent(new CustomEvent("boki:records"));
 
   /* 評価 rating（1〜4）を付けたあとの記録を返す（元の記録は変えない） */
   function schedule(c0, rating, now, st) {
@@ -666,10 +714,13 @@
     const id = review.current;
     if (!id) return;
     const st = getSettings(), srs = getSrs(), now = Date.now();
-    if (!srs.cards[id]) srs.newLog[dayKey(now)] = (srs.newLog[dayKey(now)] || 0) + 1;
+    const isNew = !srs.cards[id];
+    if (isNew) srs.newLog[dayKey(now)] = (srs.newLog[dayKey(now)] || 0) + 1;
     srs.cards[id] = schedule(srs.cards[id], rating, now, st);
+    if (isNew) srs.cards[id].first = now;
     Object.keys(srs.newLog).forEach(k => { if (k < dayKey(now - 30 * DAY)) delete srs.newLog[k]; });
     writeJSON(srsKey(), srs);
+    notifyRecords();
     review.done++;
     review.current = null;
     nextReview();
@@ -726,6 +777,7 @@
           <span class="bk-sub" id="bk-settings-msg"></span>
         </div>
       </section>
+      <div id="bk-sync"></div>
       ${packSectionHTML()}
       <section class="bk-card">
         <div class="bk-qhead"><span class="bk-qtitle">学習記録</span><span class="bk-tag">この科目</span></div>
@@ -737,8 +789,9 @@
           <label class="bk-btn">記録を読み込む<input type="file" accept="application/json,.json" id="bk-import" hidden></label>
           <button type="button" class="bk-btn" data-settings="reset">この科目の記録を消す</button>
         </div>
-        <p class="bk-sub">記録はこのブラウザに保存されます。別の端末で続けるときは、書き出したファイルをその端末で読み込んでください（全科目の記録と設定がまとめて移ります。個人用の問題ファイルは含まれないので、別に読み込んでください）。</p>
+        <p class="bk-sub">記録はこのブラウザに保存されます。別の端末で続けるときは、書き出したファイルをその端末で読み込んでください（全科目の記録と設定がまとめて移ります。問題ごとに新しいほうの記録が残るので、両方の端末で学習していても消えません。個人用の問題ファイルは含まれないので、別に読み込んでください）。</p>
       </section>`;
+    document.dispatchEvent(new CustomEvent("boki:settings")); // 自動同期の欄は assets/sync.js が描く
   }
 
   function saveSettings() {
@@ -762,7 +815,9 @@
     if (!(s.hardFactor >= 100)) bad.push("難しいの倍率（100以上）");
     if (!Number.isInteger(s.maxIvl) || s.maxIvl < 1) bad.push("最大間隔");
     if (bad.length) { msg.textContent = "入力を確認してください：" + bad.join("、"); return; }
+    s.updatedAt = Date.now();
     writeJSON(SETTINGS_KEY, s);
+    notifyRecords();
     renderSettings(); updateBadge();
     document.getElementById("bk-settings-msg").textContent = "保存しました。";
   }
@@ -788,8 +843,21 @@
       try {
         const obj = JSON.parse(reader.result);
         if (obj.app !== "boki-trainer" || !obj.data) throw new Error();
-        if (!confirm("読み込んだ記録で、このブラウザの記録と設定を上書きします。よろしいですか？")) return;
-        Object.entries(obj.data).forEach(([k, v]) => { if (k.startsWith(PREFIX) && !isPackKey(k)) localStorage.setItem(k, v); });
+        if (!confirm("読み込んだ記録を、このブラウザの記録に統合します。問題ごとに新しいほうの記録が残ります。よろしいですか？")) return;
+        const now = Date.now();
+        Object.entries(obj.data).forEach(([k, v]) => {
+          if (!k.startsWith(PREFIX) || isPackKey(k)) return;
+          if (k === SETTINGS_KEY) {
+            writeJSON(k, mergeSettings(readJSON(k, null), JSON.parse(v)));
+          } else if (k.startsWith(PREFIX + "srs:")) {
+            const mine = readJSON(k, {}), file = normalizeSrs(JSON.parse(v) || {});
+            delete file.resetAt;
+            Object.values(file.cards).forEach(c => { if (mine.resetAt && (c.last || 0) <= mine.resetAt) c.restored = now; });
+            writeJSON(k, mergeSrs(mine, file));
+          } else if (localStorage.getItem(k) == null) {
+            localStorage.setItem(k, v); // 入力途中の解答は、この端末にないときだけ戻す
+          }
+        });
         location.reload();
       } catch (e) { alert("記録ファイルを読み込めませんでした。"); }
     };
@@ -865,6 +933,23 @@
     window.scrollTo({ top: 0 });
   }
 
+  /* 統合で記録が変わったとき、解いている途中の問題はそのままにして表示を更新する */
+  function refreshAfterMerge() {
+    const mode = document.getElementById("bk-app").dataset.mode;
+    updateBadge();
+    if (mode === "list") updateTocStatus();
+    if (mode === "settings") {
+      const fields = [...document.querySelectorAll("#bk-settings .bk-form input")];
+      if (!fields.some(e => e === document.activeElement || e.value !== e.defaultValue)) renderSettings();
+    }
+    if (mode !== "review") return;
+    const el = review.current && document.getElementById("card-" + review.current);
+    if (el && (el.querySelector(".bk-rating-box") || [...el.querySelectorAll("input")].some(e => e.value))) return;
+    const pick = pickNext(Date.now());
+    if ((pick && pick.id) !== review.current) nextReview();
+    else if (pick) document.querySelector("#bk-review-panel .bk-counts").innerHTML = countsHTML(queueCounts(Date.now()));
+  }
+
   /* ---------- 公開 API ---------- */
   const Boki = {
     /** 空欄 { b: 正解 } を作る */
@@ -884,6 +969,21 @@
         if (state.questions.some(x => x.id === q.id)) throw new Error("id が重複しています: " + q.id);
         state.questions.push(q);
       });
+    },
+    /** 学習記録と設定の読み取り・統合（assets/sync.js から使う）。入力途中の解答と個人用の問題は含めない */
+    records: {
+      subject: () => state.subject,
+      read: () => ({ srs: getSrs(), settings: readJSON(SETTINGS_KEY, null) }),
+      merge: (a, b) => ({ srs: mergeSrs(a.srs, b.srs), settings: mergeSettings(a.settings, b.settings) }),
+      same: (a, b) => stable(a) === stable(b),
+      /** 受け取った記録を、この端末の今の記録に統合して保存する */
+      apply(remote) {
+        const before = Boki.records.read(), after = Boki.records.merge(before, remote);
+        if (Boki.records.same(before, after)) return;
+        writeJSON(srsKey(), after.srs);
+        if (after.settings) writeJSON(SETTINGS_KEY, after.settings);
+        refreshAfterMerge();
+      }
     },
     /** 画面の描画 */
     start(rootId) {
@@ -936,14 +1036,16 @@
         if (d.modeGo) setMode(d.modeGo);
         if (d.settings === "save") saveSettings();
         if (d.settings === "default") {
-          try { localStorage.removeItem(SETTINGS_KEY); } catch (err) { /* 何もしない */ }
+          writeJSON(SETTINGS_KEY, { updatedAt: Date.now() }); // 日時だけ残し、ほかの端末にも初期値を伝える
+          notifyRecords();
           renderSettings(); updateBadge();
           document.getElementById("bk-settings-msg").textContent = "初期値に戻しました。";
         }
         if (d.settings === "export") exportRecords();
         if (d.packRemove) removePack(d.packRemove);
-        if (d.settings === "reset" && confirm("この科目の学習記録をすべて消しますか？（設定は残ります）")) {
-          try { localStorage.removeItem(srsKey()); } catch (err) { /* 何もしない */ }
+        if (d.settings === "reset" && confirm("この科目の学習記録をすべて消しますか？（設定は残ります。自動同期を使っている場合は、ほかの端末の記録も消えます）")) {
+          writeJSON(srsKey(), { cards: {}, newLog: {}, resetAt: Date.now() }); // 消した日時を残し、同期で復活させない
+          notifyRecords();
           renderSettings(); updateBadge();
         }
       });
@@ -970,6 +1072,7 @@
       load();
       const m = location.hash.replace("#", "");
       setMode(m === "list" || m === "settings" ? m : "review");
+      document.dispatchEvent(new CustomEvent("boki:ready"));
     }
   };
 

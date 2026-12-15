@@ -1,0 +1,19 @@
+rules_version = '2';
+// 簿記トレーナーの学習記録：Google でログインした本人だけが、自分の記録を読み書きできる
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/records/{doc} {
+      function isOwner() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['v', 'json', 'updatedAt'])
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+    }
+    // 上に書いていない場所は、だれも読み書きできない
+  }
+}
